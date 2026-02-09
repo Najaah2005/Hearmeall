@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PA System - Admin Dashboard</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <script src="https://cdn.socket.io/4.6.0/socket.io.min.js"></script>
+</head>
+
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <a href="/" class="nav-brand">🔊 PA System</a>
+            <div class="nav-links">
+                <span style="margin-right: 15px; color: #666;">👤 {{ username }}</span>
+                <a href="/admin" class="active">Admin</a>
+                <a href="/client">Client</a>
+                <a href="/history">History</a>
+                <a href="/logout" style="color: #dc3545;">Logout</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="admin-layout">
+            <!-- Left Panel - Announcement Form -->
+            <div class="card">
+                <h1 class="card-title">📢 Broadcast Announcement</h1>
+
+                <div class="status-bar" id="statusBar">
+                    <span class="status-indicator" id="statusIndicator">🟡</span>
+                    <span id="statusText">Connecting...</span>
+                </div>
+
+                <!-- Speech-to-Text Recording Section -->
+                <div class="recording-section">
+                    <div class="recording-controls">
+                        <button id="recordBtn" class="btn-record" title="Record Announcement">
+                            <span class="record-icon">🎤</span>
+                            <span class="record-text">Record</span>
+                        </button>
+                        <div class="recording-status" id="recordingStatus" style="display: none;">
+                            <span class="pulse-dot"></span>
+                            <span>Recording...</span>
+                            <span id="recordingTime">0:00</span>
+                        </div>
+                    </div>
+                    <div class="transcription-preview" id="transcriptionPreview" style="display: none;">
+                        <div class="transcription-header">
+                            <span>📝 Live Transcription</span>
+                            <button id="useTranscription" class="btn-use-transcription">Use Text</button>
+                        </div>
+                        <div class="transcription-text" id="transcriptionText"></div>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label>Announcement Text</label>
+                    <textarea id="announcementText" rows="5"
+                        placeholder="Type your announcement here or use the Record button above...&#10;&#10;Example: Please proceed to Gate 3 for evacuation."></textarea>
+                    <div class="char-count">
+                        <span id="charCount">0</span> characters
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label>Priority Level</label>
+                    <div class="priority-selector">
+                        <label class="priority-option">
+                            <input type="radio" name="priority" value="normal" checked>
+                            <span class="priority-badge normal">🟢 Normal</span>
+                        </label>
+                        <label class="priority-option">
+                            <input type="radio" name="priority" value="warning">
+                            <span class="priority-badge warning">🟡 Warning</span>
+                        </label>
+                        <label class="priority-option">
+                            <input type="radio" name="priority" value="emergency">
+                            <span class="priority-badge emergency">🔴 Emergency</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label>Target Languages</label>
+                    <div class="language-grid">
+                        {% for code, lang in languages.items() %}
+                        <label class="language-option">
+                            <input type="checkbox" name="language" value="{{ code }}" {% if code in ['en', 'hi' , 'ta'
+                                , 'te' ] %}checked{% endif %}>
+                            <span class="language-badge">
+                                <span class="flag">{{ lang.flag }}</span>
+                                <span class="lang-name">{{ lang.name }}</span>
+                            </span>
+                        </label>
+                        {% endfor %}
+                    </div>
+                    <div class="lang-count">
+                        <span id="langCount">4</span> languages selected
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label>Target Location</label>
+                    <select id="locationSelect" class="location-select-admin">
+                        {% for code, loc in locations.items() %}
+                        <option value="{{ code }}" {% if code=='all' %}selected{% endif %}>
+                            {{ loc.icon }} {{ loc.name }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                    <div class="info-text" style="margin-top: 8px;">
+                        Select specific location or "All Locations" to broadcast everywhere
+                    </div>
+                </div>
+
+                <button id="broadcastBtn" class="btn btn-primary btn-large">
+                    <span class="btn-icon">📢</span>
+                    <span>Broadcast Announcement</span>
+                </button>
+
+                <div id="successMessage" class="alert alert-success" style="display: none;">
+                    ✅ Announcement broadcasted successfully!
+                </div>
+
+                <div id="errorMessage" class="alert alert-error" style="display: none;">
+                    ❌ <span id="errorText"></span>
+                </div>
+            </div>
+
+            <!-- Right Panel - QR Code & Stats -->
+            <div class="side-panel">
+                <div class="card">
+                    <h3>📱 Client Access</h3>
+                    <p class="info-text">Scan QR code to access client display on mobile devices</p>
+                    <div class="qr-container">
+                        <img src="/{{ qr_path }}" alt="QR Code" class="qr-code">
+                    </div>
+                    <div class="url-box">
+                        <code id="clientUrl">{{ client_url }}</code>
+                        <button onclick="copyUrl()" class="btn-copy" title="Copy URL">📋</button>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h3>📊 Broadcast Stats</h3>
+                    <div class="stats-grid">
+                        <div class="stat-item">
+                            <div class="stat-value" id="totalBroadcasts">0</div>
+                            <div class="stat-label">Total Broadcasts</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-value" id="connectedClients">0</div>
+                            <div class="stat-label">Connected Clients</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-value" id="lastBroadcast">Never</div>
+                            <div class="stat-label">Last Broadcast</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h3>💡 Quick Tips</h3>
+                    <ul class="tips-list">
+                        <li>🎯 Keep messages clear and concise</li>
+                        <li>🔴 Use Emergency only for critical alerts</li>
+                        <li>🌍 Select relevant languages for your audience</li>
+                        <li>🔊 Audio plays automatically on client devices</li>
+                        <li>📜 View all broadcasts in History page</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/admin.js"></script>
+</body>
+
+</html>

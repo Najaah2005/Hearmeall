@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Enhanced PA System - Fully Accessible for Deaf and Hard-of-Hearing Individuals">
+    <meta name="theme-color" content="#667eea">
+    <title>PA System - Accessible Client Display</title>
+
+    <!-- Stylesheets -->
+    <link rel="stylesheet" href="/static/style.css">
+    <link rel="stylesheet" href="/static/accessibility.css">
+
+    <!-- PWA Manifest -->
+    <link rel="manifest" href="/static/manifest.json">
+
+    <!-- Icons -->
+    <link rel="apple-touch-icon" href="/static/icon-192.png">
+
+    <!-- Socket.IO -->
+    <script src="https://cdn.socket.io/4.6.0/socket.io.min.js"></script>
+</head>
+
+<body class="client-body">
+    <!-- Navigation Bar -->
+    <nav class="navbar navbar-transparent">
+        <div class="nav-container">
+            <a href="/" class="nav-brand">
+                <span class="nav-icon">🔊</span>
+                <span class="nav-text">PA System</span>
+                <span class="nav-badge">♿ Accessible</span>
+            </a>
+            <div class="nav-links">
+                <a href="/admin">Admin</a>
+                <a href="/client" class="active">Client</a>
+                <a href="/history">History</a>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Container -->
+    <div class="client-container">
+
+        <!-- Status Bar -->
+        <div class="client-header">
+            <div class="status-bar" id="statusBar" role="status" aria-live="polite">
+                <span class="status-indicator" id="statusIndicator" aria-label="Connection status">🟡</span>
+                <span id="statusText">Connecting to PA System...</span>
+            </div>
+        </div>
+
+        <!-- Accessibility Controls Panel -->
+        <div class="accessibility-controls" role="region" aria-label="Accessibility Settings">
+            <div class="control-group">
+                <label for="textSizeControl">
+                    <span aria-hidden="true">📏</span> Text Size
+                </label>
+                <select id="textSizeControl" class="accessibility-select" aria-label="Text size options">
+                    <option value="normal">Normal (100%)</option>
+                    <option value="large">Large (150%)</option>
+                    <option value="xlarge">Extra Large (200%)</option>
+                </select>
+            </div>
+
+            <div class="control-group">
+                <label for="colorSchemeControl">
+                    <span aria-hidden="true">🎨</span> Color Scheme
+                </label>
+                <select id="colorSchemeControl" class="accessibility-select" aria-label="Color scheme options">
+                    <option value="default">Default</option>
+                    <option value="high-contrast">High Contrast</option>
+                    <option value="dark">Dark Mode</option>
+                    <option value="yellow-black">Yellow on Black</option>
+                </select>
+            </div>
+
+            <div class="control-group">
+                <label for="languageSelect">
+                    <span aria-hidden="true">🌍</span> Language
+                </label>
+                <select id="languageSelect" class="accessibility-select" aria-label="Language selection">
+                    {% for code, lang in languages.items() %}
+                    <option value="{{ code }}">{{ lang.flag }} {{ lang.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="control-group">
+                <label for="locationFilter">
+                    <span aria-hidden="true">📍</span> Location
+                </label>
+                <select id="locationFilter" class="accessibility-select" aria-label="Location filter">
+                    {% for code, loc in locations.items() %}
+                    <option value="{{ code }}">{{ loc.icon }} {{ loc.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+
+        <!-- Toggle Controls -->
+        <div class="toggle-controls" style="display: flex; gap: 1rem; flex-wrap: wrap; margin: 1rem 0;">
+            <button id="soundToggle" class="toggle-btn" onclick="toggleSound()" aria-label="Toggle sound">
+                <span id="soundIcon" aria-hidden="true">🔊</span>
+                <span id="soundText">Sound On</span>
+            </button>
+
+            <button id="vibrationToggle" class="toggle-btn" onclick="toggleVibration()" aria-label="Toggle vibration">
+                <span aria-hidden="true">📳</span>
+                <span>Vibration On</span>
+            </button>
+
+            <button id="flashAlertsToggle" class="toggle-btn" onclick="toggleFlashAlerts()"
+                aria-label="Toggle flash alerts">
+                <span aria-hidden="true">⚡</span>
+                <span>Flash Alerts On</span>
+            </button>
+
+            <button id="notificationToggle" class="toggle-btn" onclick="toggleNotifications()"
+                aria-label="Toggle browser notifications">
+                <span aria-hidden="true">🔔</span>
+                <span>Notifications Off</span>
+            </button>
+
+            <button id="animationToggle" class="toggle-btn" onclick="toggleAnimations()" aria-label="Toggle animations">
+                <span aria-hidden="true">🎬</span>
+                <span>Animations On</span>
+            </button>
+
+            <button id="signLanguageToggle" class="toggle-btn" onclick="toggleSignLanguage()"
+                aria-label="Toggle sign language display">
+                <span aria-hidden="true">🤟</span>
+                <span id="signLanguageText">Sign Language On</span>
+            </button>
+        </div>
+
+        <!-- Sign Language Display -->
+        <section id="signLanguageDisplay" class="sign-language-display" style="display: none;" role="region"
+            aria-label="Sign language representation">
+            <h3>🤟 Sign Language</h3>
+            <div id="signLanguageContainer" class="sign-language-container"></div>
+        </section>
+
+        <!-- Main Announcement Display -->
+        <main id="announcementDisplay" role="main" aria-label="Current announcement">
+            <div class="waiting-state">
+                <div class="waiting-icon" aria-hidden="true">⏳</div>
+                <h2>Waiting for Announcements...</h2>
+                <p>Visual alerts, vibration, and text will appear here when announcements are made</p>
+                <p style="margin-top: 1rem; color: #6b7280; font-size: 0.95rem;">
+                    ♿ This system is fully accessible for deaf and hard-of-hearing users
+                </p>
+                <div class="pulse-indicator" aria-hidden="true"></div>
+            </div>
+        </main>
+
+        <!-- All Languages Display -->
+        <section id="allLanguages" class="all-languages" style="display: none;" role="region"
+            aria-label="All language translations">
+            <h3>📝 All Language Translations</h3>
+            <div id="languagesList"></div>
+        </section>
+
+        <!-- Recent Announcements History -->
+        <section id="recentAnnouncements" class="recent-announcements" style="display: none;" role="region"
+            aria-label="Recent announcements">
+            <h3>📜 Recent Announcements</h3>
+            <p style="color: #6b7280; font-size: 0.95rem; margin-bottom: 1rem;">
+                Tap any announcement to view full details
+            </p>
+            <div id="recentList"></div>
+        </section>
+
+        <!-- Accessibility Information -->
+        <details class="accessibility-info" style="margin: 2rem 0;">
+            <summary
+                style="cursor: pointer; font-weight: 700; font-size: 1.1rem; padding: 1rem; background: rgba(102, 126, 234, 0.1); border-radius: 8px;">
+                ℹ️ Accessibility Features
+            </summary>
+            <div style="padding: 1.5rem; background: rgba(255, 255, 255, 0.9); border-radius: 8px; margin-top: 0.5rem;">
+                <h4 style="margin-bottom: 1rem;">This PA System is designed for everyone:</h4>
+                <ul style="list-style: none; padding: 0; line-height: 2;">
+                    <li>📳 <strong>Vibration Alerts</strong> - Your device vibrates when announcements arrive (mobile)
+                    </li>
+                    <li>⚡ <strong>Visual Flash Alerts</strong> - Screen flashes with priority-based colors</li>
+                    <li>🔔 <strong>Browser Notifications</strong> - Desktop notifications keep you informed</li>
+                    <li>📏 <strong>Adjustable Text Size</strong> - Up to 200% larger text</li>
+                    <li>🎨 <strong>High Contrast Modes</strong> - Multiple color schemes for visibility</li>
+                    <li>🌍 <strong>Multi-language Support</strong> - 12+ languages available</li>
+                    <li>📜 <strong>Persistent History</strong> - Review past announcements anytime</li>
+                    <li>⌨️ <strong>Keyboard Navigation</strong> - Full keyboard accessibility</li>
+                    <li>🎬 <strong>Reducible Animations</strong> - Option to disable for motion sensitivity</li>
+                </ul>
+                <p style="margin-top: 1rem; padding-top: 1rem; border-top: 2px solid #e5e7eb; color: #6b7280;">
+                    <strong>Keyboard Shortcuts:</strong><br>
+                    • Ctrl/Cmd + M: Toggle Sound<br>
+                    • Ctrl/Cmd + V: Toggle Vibration<br>
+                    • Escape: Acknowledge Emergency Alert
+                </p>
+            </div>
+        </details>
+
+        <!-- Feedback Section -->
+        <div class="feedback-section"
+            style="margin: 2rem 0; padding: 1.5rem; background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%); border-radius: 12px; border: 2px solid #10b981;">
+            <h4 style="margin-bottom: 0.75rem;">💬 Help Us Improve Accessibility</h4>
+            <p style="margin-bottom: 1rem; color: #065f46;">
+                We're committed to making this system work for everyone. Share your feedback to help us improve.
+            </p>
+            <a href="mailto:feedback@example.com?subject=PA System Accessibility Feedback"
+                style="display: inline-block; background: #10b981; color: white; padding: 0.75rem 1.5rem; border-radius: 8px; text-decoration: none; font-weight: 600;">
+                Send Feedback
+            </a>
+        </div>
+    </div>
+
+    <!-- Hidden Audio Player -->
+    <audio id="audioPlayer" preload="auto" aria-label="Announcement audio player"></audio>
+
+    <!-- Scripts -->
+    <script src="/static/sign_language_map.js"></script>
+    <script src="/static/client.js"></script>
+
+    <!-- PWA Service Worker -->
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('/static/service-worker.js')
+                    .then(registration => {
+                        console.log('✅ Service Worker registered:', registration.scope);
+                    })
+                    .catch(error => {
+                        console.log('❌ Service Worker registration failed:', error);
+                    });
+            });
+        }
+    </script>
+
+    <!-- Accessibility Enhancements -->
+    <script>
+        // Skip to main content link for screen readers
+        const skipLink = document.createElement('a');
+        skipLink.href = '#announcementDisplay';
+        skipLink.textContent = 'Skip to announcements';
+        skipLink.className = 'skip-link';
+        skipLink.style.cssText = `
+            position: absolute;
+            top: -40px;
+            left: 0;
+            background: #667eea;
+            color: white;
+            padding: 8px;
+            text-decoration: none;
+            z-index: 10000;
+        `;
+        skipLink.addEventListener('focus', () => {
+            skipLink.style.top = '0';
+        });
+        skipLink.addEventListener('blur', () => {
+            skipLink.style.top = '-40px';
+        });
+        document.body.insertBefore(skipLink, document.body.firstChild);
+
+        // Announce page load to screen readers
+        const announcement = document.createElement('div');
+        announcement.setAttribute('role', 'status');
+        announcement.setAttribute('aria-live', 'polite');
+        announcement.className = 'sr-only';
+        announcement.style.cssText = `
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: -1px;
+            overflow: hidden;
+            clip: rect(0,0,0,0);
+            white-space: nowrap;
+            border: 0;
+        `;
+        announcement.textContent = 'PA System client display loaded. Accessible features enabled.';
+        document.body.appendChild(announcement);
+
+        // Remove announcement after screen reader has time to read it
+        setTimeout(() => {
+            announcement.textContent = '';
+        }, 3000);
+    </script>
+
+    <!-- CSS for Toggle Buttons -->
+    <style>
+        .toggle-btn {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.75rem 1.25rem;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 2px 8px rgba(102, 126, 234, 0.3);
+        }
+
+        .toggle-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+
+        .toggle-btn:active {
+            transform: translateY(0);
+        }
+
+        .toggle-btn.disabled,
+        .toggle-btn.muted {
+            background: linear-gradient(135deg, #9ca3af 0%, #6b7280 100%);
+            opacity: 0.7;
+        }
+
+        .nav-badge {
+            background: #10b981;
+            color: white;
+            padding: 0.25rem 0.75rem;
+            border-radius: 12px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            margin-left: 0.5rem;
+        }
+
+        @media (max-width: 768px) {
+            .toggle-controls {
+                grid-template-columns: 1fr;
+            }
+
+            .toggle-btn {
+                width: 100%;
+                justify-content: center;
+            }
+        }
+    </style>
+</body>
+
+</html>
